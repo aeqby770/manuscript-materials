@@ -19,7 +19,8 @@ ComputeForkContrastsEvent(
   sibling_program_profiles = NULL,
   activity_transform = c("hill", "log_exposure"),
   measurement_error = FALSE, measurement_median_bounds = NULL,
-  prefork_weighting = c("shared", "descendant"), fork_anchors = NULL
+  prefork_weighting = c("shared", "descendant"), fork_anchors = NULL,
+  program_sample = NULL, program_similarity = c("balanced", "overlap")
 )
 }
 \arguments{
@@ -40,6 +41,8 @@ ComputeForkContrastsEvent(
 \item{units_override}{The pooled result's event-unit attribute, for sample-matched estimation.}
 \item{descendant_window_children}{Children whose post segment includes later descendants.}
 \item{anchor_rule}{How child crossing coordinates determine the common event anchor.}
+\item{program_sample}{Optional biological-sample identifiers used to equalize sample contributions to a receiver program.}
+\item{program_similarity}{Use bounded directional agreement with effective sample support, or the unnormalized overlap control.}
 \item{fork_anchors}{Optional event-node and fork-time table derived from observed RNA-graph boundaries; replaces LR-crossing anchors when supplied.}
 \item{scoring_mode}{Binned or interval scoring.}
 \item{expression_mean_mode}{Mean over all or positive cells.}

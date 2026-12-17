@@ -449,10 +449,7 @@ ComputeForkContrasts <- function(temporal_scores, bif_df, sibling_map,
   )
   focal[is.na(n_sisters_mapped), n_sisters_mapped := 0L]
 
-  # Expand each valid anchor into its window bins without evaluating `seq()`
-  # inside a grouped `j`: with zero valid anchors (e.g. every lineage ends in a
-  # non-crossing bifurcation) data.table still probes `j` once on the empty
-  # subset, which made `seq(NA, NA)` abort instead of returning no-call rows.
+  # Expand supported anchors before grouping so that an empty set stays empty.
   win_keys <- focal[
     anchor_valid %in% TRUE,
     c(unit_cols, "lineage", "anchor_bin"),
@@ -905,17 +902,26 @@ ComposeForkEvidence <- function(fork_contrasts, response_support = NULL,
       "FALSE" = data.table::copy(data.table::as.data.table(nomination_candidates)))
     fields <- intersect(c("event_ranking_score", "no_fork_ranking_score",
       "sample_unadjusted_ranking_score"), names(out))
-    events <- merge(data.table::as.data.table(out)[,
-      c("source", "target", "pair_idx", "evaluable", fields), with = FALSE],
+    opportunity_id <- as.character(seq_len(nrow(out)))
+    if (all(c("event_node","child","sibling_children") %in% names(out))) {
+      other <- as.character(out$sibling_children)
+      focal <- as.character(out$child)
+      opportunity_id <- paste(out$event_node, pmin(focal,other),pmax(focal,other),sep=":")
+    }
+    events <- merge(data.table::as.data.table(out)[, opportunity_id := opportunity_id][,
+      c("source", "target", "pair_idx", "evaluable", "opportunity_id", fields), with = FALSE],
       mapping, by = "pair_idx", sort = FALSE)
     events <- merge(events, groups[, .(context, target, weight)], by = "target",
       allow.cartesian = TRUE)
     events <- merge(events, candidates, by = c("context", "ligand", "receptor"))
     values <- data.table::melt(events, id.vars = c("source", "target", "context",
-      "ligand", "receptor", "evaluable", "weight"), measure.vars = fields,
+      "ligand", "receptor", "evaluable", "weight", "opportunity_id"), measure.vars = fields,
       variable.name = "method", value.name = "effect", variable.factor = FALSE)
-    receiver <- values[evaluable %in% TRUE & is.finite(effect),
-      .(effect = max(effect)), by = .(source, method, context, ligand, target)]
+    receiver <- values[evaluable %in% TRUE & is.finite(effect), {
+      adjusted <- RankLROpportunities(effect,ligand,opportunity_id,receptor)
+      .(ligand=adjusted$candidate, effect=adjusted$priority, raw_maximum=adjusted$maximum,
+        opportunities=adjusted$opportunities, partners=adjusted$partners, panel_size=adjusted$panel_size)
+    }, by = .(source,method,context,target)]
     grid <- merge(data.table::CJ(source = unique(out$source), method = fields)[, join_key := 1L],
       unique(candidates[, .(context, ligand, join_key = 1L)]),
       by = "join_key", allow.cartesian = TRUE)[, join_key := NULL]

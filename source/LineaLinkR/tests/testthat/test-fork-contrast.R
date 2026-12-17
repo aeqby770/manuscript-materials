@@ -360,7 +360,7 @@ test_that("shared-window contrast cancels a common smooth trend exactly", {
   expect_equal(focal$n_post_bins_shared, 2L)
 })
 
-test_that("per-lineage windows yield a nonzero contrast for a shared smooth trend", {
+test_that("a shared trend can give different changes in lineage-specific windows", {
   f <- make_common_grid_fork_fixture()
   legacy <- ComputeForkContrasts(
     f$scores, f$bif, f$sibling,
@@ -935,6 +935,31 @@ test_that("dynamic curves preserve sustained branch levels and mean sample effec
   expect_equal(positive$dynamic_level_effect, 0.4, tolerance = 1e-10)
   expect_identical(positive$dynamic_model, "step")
 
+  paired <- temporal
+  paired$scores <- subset(scores, (bin == 4L & biological_sample == "a") |
+    (bin == 6L & biological_sample == "b"))
+  sparse <- SummarizeForkDynamics(events, paired, paths,
+    sample_labels = paired$scores$biological_sample)
+  expect_identical(sparse$dynamic_status, "no_admissible_alternative")
+  expect_equal(sparse$dynamic_n_observations, 4)
+  expect_equal(sparse$dynamic_n_samples, 2)
+  expect_true(is.na(sparse$dynamic_effect) && is.na(sparse$dynamic_bic_gain))
+  expect_equal(sparse$sibling_contrast, 0.4)
+  paired$profile_matched_intercepts <- FALSE
+  projected <- SummarizeForkDynamics(events, paired, paths,
+    sample_labels = paired$scores$biological_sample)
+  expect_identical(projected$dynamic_status, sparse$dynamic_status)
+  paired$scores <- subset(scores, bin == 4L | (bin == 6L & biological_sample == "b"))
+  level <- SummarizeForkDynamics(events, paired, paths,
+    sample_labels = paired$scores$biological_sample)
+  expect_identical(level$dynamic_model, "step")
+  expect_equal(level$dynamic_effect, 0.4, tolerance = 1e-9)
+  paired$scores$score <- 0.2
+  equal <- SummarizeForkDynamics(events, paired, paths,
+    sample_labels = paired$scores$biological_sample)
+  expect_identical(equal$dynamic_status, "observed")
+  expect_equal(equal$dynamic_effect, 0)
+
   reverse <- events
   reverse$child <- 3L
   reverse$sibling_children <- "2"
@@ -1073,4 +1098,72 @@ test_that("focal query aggregation limits single-child BIC dominance", {
   expect_equal(result$n_pulse_children,2L)
   individual <- RankTransientForkEvents(profiles,component="focal",group_by="event_node")
   expect_equal(individual$pair_idx,1L)
+})
+
+
+test_that("a consensus orientation requires replicated within-sample support", {
+  s <- rep(c(1,2,3), each=6)
+  v <- rep(c(0,10,30,40,20,25), each=3)
+  d <- rep(c("a","b"),each=3,times=3)
+  p <- list(c(1,2),c(1,3))
+  expect_equal(ConsensusRoot(s,p,1,v,d,3)$root,2)
+  expect_equal(ConsensusRoot(s,p,1,ifelse(d=="b",-v,v),d,3)$root,1)
+  expect_equal(ConsensusRoot(s,p,1,v,d,4)$root,1)
+})
+
+test_that("opportunity scores equal exact enumeration with ties and duplicated orientations", {
+  z <- RankLROpportunities(c(.8,-.8,.1,.7,.7,NA),c("A","A","A","B","C","D"),c(1,1,2,1,1,1))
+  maxima <- matrixStats::colMaxs(utils::combn(c(.8,.1,.7,.7),2))
+  expect_equal(z$priority[1],mean(maxima < .8)+.5*mean(maxima == .8))
+  expect_equal(z$priority[2],z$priority[3])
+  expect_equal(z$opportunities,c(2L,1L,1L,0L))
+  expect_true(is.na(z$rank[4]))
+})
+
+test_that("an oversized response in another direction cannot replace a close sister", {
+  changes <- rbind(c(1,.2),c(.9,.21),c(5,7),c(-1,-.2))
+  adjusted <- SisterSimilarity(changes,c(30,25,400,50),50)
+  expect_gt(adjusted[1,2],adjusted[1,3])
+  expect_equal(adjusted[1,4],0)
+  expect_equal(adjusted,SisterSimilarity(3*changes,c(30,25,400,50),50))
+})
+
+test_that("duplicating a database alias does not create a new partner", {
+  z <- RankLROpportunities(c(.9,.2,.9,.4),c("a","a","a","b"),c("x","x","x","x"),c("r","s","r","t"))
+  expect_equal(z$partners,c(2L,1L))
+  expect_equal(z$panel_size,c(3L,3L))
+  expect_equal(z$priority,c(2/3,.5))
+  duplicate <- RankLROpportunities(c(.8,.8,.1,.1),c("A","A","B","B"),1:4,c("x","y","x","y"))
+  expect_equal(duplicate$priority,c(.875,.125))
+  source_panel <- RankLROpportunities(c(.9,.2,.9,.4),c("a","a","a","b"),c("x","x","x","x"),c("r","s","r","t"),estimand="source")
+  expect_equal(source_panel$priority,c(.5,.5))
+  none <- RankLROpportunities(c(NA_real_,NA_real_),c("a","b"))
+  expect_true(all(is.na(none$priority)))
+  expect_equal(none$opportunities,c(0L,0L))
+})
+
+test_that("relative endpoint evidence is invariant to rotation, displacement and donor replication", {
+  z <- rbind(c(-3,0),c(-3,0),c(2,1),c(2,1),c(2,-1),c(2,-1))
+  id <- rep(1:3,each=2)
+  who <- rep(1:2,3)
+  a <- InferForkOrigin(z,id,1:3,who)
+  expect_equal(a$endpoint,1L)
+  expect_true(a$resolved)
+  b <- InferForkOrigin(z[,2:1]*5+12,id,3:1,who)
+  expect_equal(a$evidence$agreement,b$evidence$agreement,tolerance=1e-10)
+  expect_false(InferForkOrigin(z,id,1:2,who)$resolved)
+  expect_equal(InferForkOrigin(z[c(1:6,1),],id[c(1:6,1)],1:3,who[c(1:6,1)])$endpoint,a$endpoint)
+})
+test_that("peak leverage is bounded on the common paired scale", {
+  a <- data.frame(event_node=1L,child=2L,sibling_contrast=c(.2,.2,.2,-.2,0,.1),
+    evaluable=c(rep(TRUE,5),FALSE),theta_measurement_se=.04,
+    dynamic_effect=c(NA,12,.24,-.24,2,.4),dynamic_bic_gain=c(NA,50,50,50,50,50))
+  z <- ScoreReceiverEffects(a,rep(1:3,each=5),list(1:2,c(1,3)))
+  expect_true(all(abs(z$adjustment)<=.02+1e-10))
+  expect_equal(z$adjustment[1],0)
+  expect_equal(z$priority[1],.2*sqrt(.5)*.2^2/(.2^2+.04^2))
+  expect_equal(z$priority[3],-z$priority[4])
+  expect_lt(z$priority[2],z$priority[3])
+  expect_equal(z$priority[5],0)
+  expect_true(is.na(z$priority[6]))
 })

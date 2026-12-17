@@ -1,7 +1,7 @@
 Package: LineaLinkR
 Type: Package
-Title: Lineage and Cell-Cell Communication Integration
-Version: 0.6.8
+Title: Ligand-Receptor Contrasts Across Branching Cell States
+Version: 0.7.0
 Depends: R (>= 4.2.0)
 Imports: data.table, Matrix, RANN, stats, tools, igraph, RSpectra,
         matrixStats

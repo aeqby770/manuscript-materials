@@ -92,7 +92,9 @@ ComputeForkContrastsEvent <- function(
     sibling_program_profiles = NULL,
     activity_transform = c("hill", "log_exposure"),
     measurement_error = FALSE, measurement_median_bounds = NULL,
-    prefork_weighting = c("shared", "descendant"), fork_anchors = NULL) {
+    prefork_weighting = c("shared", "descendant"), fork_anchors = NULL,
+    program_sample = NULL, program_similarity = c("balanced", "overlap")) {
+  program_similarity <- match.arg(program_similarity)
   pt <- as.numeric(pseudotime)
   if (length(hill_scale) != 1L || !is.finite(hill_scale) || hill_scale <= 0) {
     stop("`hill_scale` is required (from compute_dataset_hill_s)", call. = FALSE)
@@ -232,7 +234,17 @@ ComputeForkContrastsEvent <- function(
         profiles <- unique(group)
         data.table::setorder(profiles,profile)
         count <- tabulate(group$profile)
-        membership <- Matrix::sparseMatrix(i=group$profile,j=seq_len(nrow(group)),x=1,
+        cell_weight <- rep(1,nrow(group))
+        if (!is.null(program_sample) && program_similarity=="balanced") {
+          if (length(program_sample)!=nrow(group) || anyNA(program_sample))
+            stop("program_sample must identify every cell.")
+          group[,block_id:=as.character(program_sample)]
+          group[,w:=1/.N,by=.(profile,block_id)]
+          group[,w:=w/sum(w),by=profile]
+          count <- 1/as.numeric(rowsum(group$w^2,group$profile,reorder=TRUE))
+          cell_weight <- group$w*count[group$profile]
+        }
+        membership <- Matrix::sparseMatrix(i=group$profile,j=seq_len(nrow(group)),x=cell_weight,
           dims=c(nrow(profiles),nrow(group)))
         program_db <- .validate_lr_db(lr_db)
         non_lr <- setdiff(seq_len(nrow(expr)),unique(unlist(c(program_db$ligand_rows,program_db$receptor_rows))))
@@ -274,13 +286,8 @@ ComputeForkContrastsEvent <- function(
             x=sizes[post$profile_index],dims=c(length(u$children),nrow(profile)))
           child_profiles <- as.matrix(weights%*%profile)/as.numeric(Matrix::rowSums(weights))
           delta <- sweep(child_profiles,2L,baseline,"-")
-          change <- cbind(pmax(delta,0),pmax(-delta,0))
-          pairs <- data.table::CJ(focal=seq_along(u$children),sibling=seq_along(u$children))
-          overlap <- rowSums(pmin(change[pairs$focal,,drop=FALSE],change[pairs$sibling,,drop=FALSE])^2)
-          post_count <- as.numeric(Matrix::rowSums(weights))
-          precision <- 1/(1/post_count[pairs$focal]+1/post_count[pairs$sibling]+2/sum(sizes[parent]))
-          overlap <- overlap*precision
-          matrix(overlap,nrow=length(u$children),byrow=TRUE)
+          SisterSimilarity(delta,as.numeric(Matrix::rowSums(weights)),sum(sizes[parent]),
+                           min_cells=min_n_eff,method=program_similarity)
         })
         u
       })
@@ -1114,7 +1121,7 @@ ComputeForkContrastsEvent <- function(
 #'   same lineage weights and pseudotime as `fork_contrasts`.
 #' @param lineage_paths Root-to-terminal cluster paths for that run.
 #' @param sibling_scope Pool observed cells in the fixed local sibling panel
-#'   (default), require a strict common horizon, use historical unrestricted
+#'   (default), require a strict common horizon, use unrestricted
 #'   descendants, or compare pairwise observed horizons as a mechanism control.
 #' @param fallback_temporal_lr Optional adjacent-bin grid on the same cells,
 #'   scale and support threshold, used only when fine late support is absent.
@@ -1728,6 +1735,11 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
       state_pseudotime = 0L, observed_calendar = switch(background,
         branch_conditioned = data.table::uniqueN(support$biological_sample),
         focal_only = 0L))
+    # Each matched sample-window supplies one difference. The shared
+    # background is removed from both the dimension and the design rank.
+    if (native_shared && condition_on_sample && !identical(temporal_lr$profile_matched_intercepts, FALSE)) {
+      profiled_samples <- data.table::uniqueN(support$sample_time)
+    }
     independent_observations <- nrow(support) - profiled_samples
     # Weighted partial regression profiles out the shared baseline once per layout.
     # The residual objective equals the full weighted least-squares objective.
@@ -1900,6 +1912,19 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
   out$dynamic_transition_status[transition_best$event_row] <- "observed_interval"
   fits <- fits[!model %in% c("interval_step", "interval_pulse")]
   switch(as.character(nrow(fits) == 0L), "TRUE" = return(out))
+  # A null-only design supplies no comparison. Keep the observed support
+  # counts so that the local contrast can be distinguished from a fitted zero.
+  if (background == "branch_conditioned" && time_coordinate == "state_pseudotime") {
+    fits[, estimable := any(model != "constant"), by = event_row]
+    sparse <- fits[!estimable & model == "constant"]
+    out$dynamic_status[sparse$event_row] <- "no_admissible_alternative"
+    out$dynamic_n_observations[sparse$event_row] <- sparse$n_observations
+    out$dynamic_n_bins[sparse$event_row] <- sparse$n_bins
+    out$dynamic_n_samples[sparse$event_row] <- sparse$n_samples
+    out$dynamic_sample_ids[sparse$event_row] <- sparse$dynamic_sample_ids
+    fits <- fits[estimable == TRUE]
+    if (!nrow(fits)) return(out)
+  }
   fits[, pulse := model %in% c("hinge","trapezoid") & left > 0 & right < 0]
   comparison <- fits[, .(nonpulse_bic = min(bic[!pulse]),
     pulse_bic = sort(bic[pulse])[1L], constant_bic = bic[model == "constant"][1L]), by = event_row]
@@ -2573,7 +2598,12 @@ ComputeObservedCalendarLR <- function(
     effects[, 'late_phase_end' := persistence_phase_end]
   }
   if (measurement_error) {
-    errors <- s[,.(theta_measurement_se=sqrt(sum(theta_measurement_se^2))/.N),by=ids]
+    # For the mean of the paired contrasts, include the positive
+    # between-sample variance component after subtracting measurement noise.
+    errors <- s[, .(theta_within_se=sqrt(sum(theta_measurement_se^2))/.N,
+                    theta_sample_se=stats::sd(sibling_contrast)/sqrt(.N)), by=ids]
+    errors[,theta_measurement_se:=pmax(theta_within_se,
+      data.table::fcoalesce(theta_sample_se,theta_within_se))]
     effects <- merge(effects,errors,by=ids,sort=FALSE)
   }
   locations <- ref[effects,on=ids,which=TRUE]
