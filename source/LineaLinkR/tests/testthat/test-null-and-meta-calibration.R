@@ -37,7 +37,7 @@ test_that("donor identity null_centered uses fake_null_median when available", {
   lr_db <- list(ligand_rows = list(1L), receptor_rows = list(2L))
   fake_genes <- 3:12
   scores <- ComputeTemporalLR(x, ct, lr_db, pt, lw, n_bins = 4L, min_pct = 0)
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
   out <- ComputeTemporalEffectsBySample(
     scores, block_labels, pt, lw,
     expr = x, celltypes = ct, lr_db = lr_db,
@@ -99,7 +99,7 @@ test_that("SummarizeLagByDonor passes compute_lag_null", {
   blocks <- rep(c("A", "B"), each = 40L)
   lr_db <- list(ligand_rows = list(1L), receptor_rows = list(2L))
   scores <- ComputeTemporalLR(x, ct, lr_db, pt, lw, n_bins = 5L, min_pct = 0)
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
   lag_by_donor <- SummarizeLagByDonor(
     scores, blocks, lw, pt, ct,
     n_bins = 5L, min_block_cells = 15L,

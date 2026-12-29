@@ -6,7 +6,7 @@
 #
 # ── Index / matrix conventions at this boundary ──────────────────────────
 # - R supplies 1-based indices (cells, clusters, genes, terminal cells);
-#   the −1 translation happens inside src/extendr_bindings.rs.
+#   the −1 translation happens inside src/rust/extendr_bindings.rs.
 # - R matrices are column-major; Rust expects row-major flat slices.
 #   `as.numeric(t(m))` materialises row-major inputs, and
 #   `matrix(flat, ..., byrow = TRUE)` reshapes Rust outputs.
@@ -1410,10 +1410,10 @@ ComputeLineageProgrammeEvidence <- function(embedding, programme_labels, root_ce
   score <- sweep(embedding[root_rows, , drop = FALSE], 2L, origin, "-") %*% directions
   context_levels <- rownames(condition_support)
   context_values <- condition
-  switch(as.character(!is.null(calibration_context)), "TRUE" = {
+  if (!is.null(calibration_context)) {
     context_values <- calibration_context
     context_levels <- sort(unique(context_values))
-  })
+  }
   context <- match(context_values, context_levels)
   root_context <- context[root_rows]
   context_size <- tabulate(root_context, length(context_levels))
@@ -1426,9 +1426,9 @@ ComputeLineageProgrammeEvidence <- function(embedding, programme_labels, root_ce
   query_score <- query_score - context_mean[query_context, , drop = FALSE]
   context_distance <- matrix(distance, nrow = length(context_levels),
     ncol = length(supported_terminals), byrow = TRUE)
-  switch(as.character(!is.null(calibration_context)), "TRUE" = {
+  if (!is.null(calibration_context)) {
     context_distance <- context_distance - context_mean
-  })
+  }
   noise_sd <- sqrt(context_variance[query_context, , drop = FALSE])
   signed_distance <- context_distance[query_context, , drop = FALSE]
   standardized <- query_score * sign(signed_distance) / noise_sd
@@ -1694,10 +1694,10 @@ ComputeLineageProgrammePhase <- function(evidence, embedding, cluster_labels,
   evidence$reference_states <- chosen[, .(terminal, state = node, score)]
   evidence$channel_mass <- data.table(terminal = lineage_terminals,
     query_mass = query_mass, reference_mass = reference_mass, scale = scale)
-  switch(as.character(!is.null(rna_identity)), "TRUE" = {
+  if (!is.null(rna_identity)) {
     evidence$identity_readout <- PoolLineageProgrammeIdentities(weights, reference,
       c(levels, selected), selected, rna_identity$mapping)
-  })
+  }
   evidence
 }
 
@@ -1953,7 +1953,7 @@ ReconnectConservedLineageTips <- function(program_profiles, induced_program,
     setorder(insertion, parent, node_phase, node)
     insertion[, from := shift(node, fill = parent[1L]), by = parent]
   })
-  switch(as.character(nrow(candidates) > 0L & !direction %in% c("plateau", "identity")), "TRUE" = {
+  if (nrow(candidates) > 0L & !direction %in% c("plateau", "identity")) {
     target_paths <- paths[match(candidates$to, source_leaves)]
     target_nodes <- as.data.table(stack(setNames(target_paths, candidates$from)))
     setnames(target_nodes, c("values", "ind"), c("node", "orphan"))
@@ -1988,8 +1988,8 @@ ReconnectConservedLineageTips <- function(program_profiles, induced_program,
           outgoing_program_loss <= outgoing_program_retained))][
             order(phase_gap, -step), .SD[1L], by = orphan]
     candidates <- candidates[from %in% insertion$orphan]
-  })
-  switch(as.character(nrow(insertion) > 0L), "TRUE" = {
+  }
+  if (nrow(insertion) > 0L) {
     switch(direction, plateau = , identity = {
       edges[insertion, on = c(to = "node"), from := i.from]
     }, {
@@ -2039,7 +2039,7 @@ ReconnectConservedLineageTips <- function(program_profiles, induced_program,
     prediction <- match(mapped_leaves[prediction], leaves)
     stopifnot(identical(sort(leaves), sort(unique(mapped_leaves))),
       identical(sort(unique(unlist(repaired_paths))), seq_len(nrow(program))))
-  })
+  }
   dimnames(weights) <- list(rownames(lineage_weights), NULL)
   list(lineage_paths = relist(cl_map$levels[unlist(repaired_paths)], repaired_paths),
     lineage_weights = weights, prediction = prediction, candidates = candidates,
@@ -2160,7 +2160,7 @@ RecoverPersistentLineageIdentity <- function(program_profiles, cluster_labels,
     order(gap, distance2, from), .SD[1L], by = to]
   repaired_paths <- paths
   weights <- lineage_weights
-  switch(as.character(nrow(repairs) > 0L), "TRUE" = {
+  if (nrow(repairs) > 0L) {
     edges[repairs, on = "to", from := i.from]
     repaired_paths <- rs_extract_lineages_from_edges(as.integer(edges$from),
       as.integer(edges$to), as.integer(nrow(program)), as.integer(root))
@@ -2170,12 +2170,12 @@ RecoverPersistentLineageIdentity <- function(program_profiles, cluster_labels,
       as.integer(edges$from), as.integer(edges$to), as.integer(root), as.numeric(sigma))
     weights <- matrix(flat, nrow = nrow(embedding), ncol = length(repaired_paths), byrow = TRUE)
     prediction <- max.col(weights, ties.method = "first")
-  })
+  }
   dimnames(weights) <- list(rownames(lineage_weights), NULL)
   repaired_leaves <- vapply(repaired_paths, tail, integer(1L), n = 1L)
   new_terminals <- setdiff(repaired_leaves, leaves)
   membership <- data.table()
-  switch(as.character(length(new_terminals) > 0L), "TRUE" = {
+  if (length(new_terminals) > 0L) {
     membership <- identity_ancestry[node %in% new_terminals,
       .(state = ancestor, terminal = node)]
     membership[, `:=`(
@@ -2188,9 +2188,9 @@ RecoverPersistentLineageIdentity <- function(program_profiles, cluster_labels,
     membership[, prediction := match(terminal, repaired_leaves)]
     state_index <- match(cluster, membership$state)
     prediction[!is.na(state_index)] <- membership$prediction[state_index[!is.na(state_index)]]
-  })
+  }
   continuity <- list(candidates = data.table(), insertion = data.table())
-  switch(as.character(length(new_terminals) > 0L), "TRUE" = {
+  if (length(new_terminals) > 0L) {
     continuity <- ReconnectConservedLineageTips(profile, program, cluster_labels,
       pseudotime, relist(cl_map$levels[unlist(repaired_paths)], repaired_paths),
       weights, direction = "identity", prediction = prediction,
@@ -2204,7 +2204,7 @@ RecoverPersistentLineageIdentity <- function(program_profiles, cluster_labels,
       match(terminal, continuity$source_leaves)]]
     membership[, prediction := match(terminal, repaired_leaves)]
     new_terminals <- setdiff(repaired_leaves, leaves)
-  })
+  }
   list(lineage_paths = relist(cl_map$levels[unlist(repaired_paths)], repaired_paths),
     lineage_weights = weights, prediction = prediction, candidates = candidates,
     repairs = repairs, repaired_edges = edges, cluster_levels = cl_map$levels,
@@ -2313,7 +2313,7 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
   membership[, prediction := match(terminal, final_leaves)]
   cell_identity <- data.table()
   terminal_overlap <- data.table()
-  switch(as.character(!is.null(cell_counts)), "TRUE" = {
+  if (!is.null(cell_counts)) {
     template_lineage <- match(continuity$mapped_leaves[
       match(wide$terminal, continuity$source_leaves)], final_leaves)
     terminal_overlap <- CJ(template_terminal = wide$terminal, terminal = final_leaves)
@@ -2352,7 +2352,7 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
       closest_terminal = final_leaves[closest], identity_prediction = identity_prediction,
       assigned = assigned, prediction = prediction)
     continuity$prediction <- prediction
-  })
+  }
   list(lineage_paths = continuity$lineage_paths, lineage_weights = continuity$lineage_weights,
     prediction = continuity$prediction, candidates = diagnostics,
     identity_membership = membership, identity_targets = cl_map$levels[targets],
@@ -2389,9 +2389,9 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
     linear = current[parent_children == 1L & program_loss > retained_program],
     clock = current[program_loss > retained_program])
   switch(mode, clock = {
-    switch(as.character(!is.null(clock_mask)), "TRUE" = {
+    if (!is.null(clock_mask)) {
       flagged <- flagged[clock_mask[cbind(from, to)]]
-    })
+    }
   })
   flagged[, template := .I]
   leaf_matches <- CJ(from = unique(flagged$from), to = leaves)[from != to]
@@ -2419,7 +2419,7 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
       .(to, old_from = from)], by = "to")
   coherence <- flagged[, .(old_from = from, to,
     median_activity = numeric(.N), mean_activity = numeric(.N), n_cells = integer(.N))]
-  switch(as.character(nrow(flagged) > 0L), "TRUE" = {
+  if (nrow(flagged) > 0L) {
     expression <- cell_expression
     column <- rep(seq_len(ncol(expression)), diff(expression@p))
     gene <- expression@i + 1L
@@ -2437,7 +2437,7 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
     activity <- merge(activity, flagged[, .(template, old_from = from, to)], by = "template")
     coherence <- activity[cluster == old_from, .(median_activity = median(activity),
       mean_activity = mean(activity), n_cells = .N), by = .(old_from, to)]
-  })
+  }
   alternatives <- merge(alternatives, coherence, by = c("old_from", "to"), all.x = TRUE)
   alternatives[, acquired_compatible := TRUE]
   switch(mode, clock = {
@@ -2452,7 +2452,7 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
   orphans <- setdiff(unique(repairs$old_from), edges$from)
   continuation <- leaf_matches[from %in% orphans, .(orphan = from, leaf = to)]
   stopifnot(length(orphans) == nrow(continuation))
-  switch(as.character(nrow(continuation) > 0L), "TRUE" = {
+  if (nrow(continuation) > 0L) {
     repaired_paths <- rs_extract_lineages_from_edges(as.integer(edges$from),
       as.integer(edges$to), as.integer(nrow(profile)), as.integer(root))
     repaired_leaves <- vapply(repaired_paths, tail, integer(1L), n = 1L)
@@ -2483,7 +2483,7 @@ ResolvePersistentLineageMembership <- function(program_profiles, cluster_labels,
     following <- insertion[, .(from = last(orphan), to = insert_to[1L]),
       by = .(insert_from, insert_to)]
     edges[following, on = "to", from := i.from]
-  })
+  }
   paths <- rs_extract_lineages_from_edges(as.integer(edges$from), as.integer(edges$to),
     as.integer(nrow(profile)), as.integer(root))
   stopifnot(identical(sort(vapply(paths, tail, integer(1L), n = 1L)), sort(leaves)))
@@ -2565,10 +2565,8 @@ BuildLineageProgramBasis <- function(counts, cluster_labels, pseudotime,
   counts <- counts[!rownames(counts) %in% exclude_genes, , drop = FALSE]
   log_intrinsic <- log(intrinsic)
   log_intrinsic[!is.finite(log_intrinsic)] <- NA_real_
-  gene_reference <- switch(as.character(is.null(reference_basis)),
-    "TRUE" = exp(colMeans(log_intrinsic, na.rm = TRUE)),
-    "FALSE" = reference_basis$gene_reference[match(colnames(intrinsic),
-      colnames(reference_basis$program_profiles))])
+  gene_reference <- if (is.null(reference_basis)) exp(colMeans(log_intrinsic, na.rm = TRUE)) else reference_basis$gene_reference[match(colnames(intrinsic),
+      colnames(reference_basis$program_profiles))]
   state_ratios <- sweep(intrinsic, 2L, gene_reference, "/")
   ratios <- data.table(state = rep(seq_len(nrow(intrinsic)), each = ncol(intrinsic)),
     ratio = as.numeric(t(state_ratios)))
@@ -2619,11 +2617,9 @@ BuildLineageProgramBasis <- function(counts, cluster_labels, pseudotime,
     phase, root, cluster, pseudotime, fork$lineage_paths, pairs, cell_expression,
     numeric(ncol(profile)), "linear")
   centered_phase <- phase - mean(phase)
-  shared_slope <- switch(as.character(is.null(reference_basis)),
-    "TRUE" = pmax(as.numeric(crossprod(centered_phase, profile) /
-      sum(centered_phase^2)), 0),
-    "FALSE" = reference_basis$shared_induction_slope[match(colnames(profile),
-      colnames(reference_basis$program_profiles))])
+  shared_slope <- if (is.null(reference_basis)) pmax(as.numeric(crossprod(centered_phase, profile) /
+      sum(centered_phase^2)), 0) else reference_basis$shared_induction_slope[match(colnames(profile),
+      colnames(reference_basis$program_profiles))]
   program <- pmax(raw_program - outer(pmax(phase - phase[root], 0), shared_slope), 0)
   matched <- copy(pairs[phase_eligible == TRUE])
   matched[, coherent_retention := rowSums(pmin(program[from, , drop = FALSE],
@@ -2635,17 +2631,17 @@ BuildLineageProgramBasis <- function(counts, cluster_labels, pseudotime,
     program[matched$to, , drop = FALSE])
   activity_support <- NULL
   clock_mask <- NULL
-  switch(as.character(is.null(activity_genes)), "TRUE" = {
+  if (is.null(activity_genes)) {
     reference <- fread(system.file("extdata", "cell_cycle_activity.tsv", package = "LineaLinkR"))
     reference_ids <- unique(toupper(na.omit(unlist(reference, use.names = FALSE))))
     feature_ids <- toupper(sub("\\.[0-9]+$", "", colnames(profile)))
     activity_genes <- colnames(profile)[feature_ids %in% reference_ids]
-  })
-  switch(as.character(any(colnames(profile) %in% activity_genes)), "TRUE" = {
+  }
+  if (any(colnames(profile) %in% activity_genes)) {
     activity_support <- .lineage_activity_identity_support(profile, program, phase,
       root, pairs, activity_genes)
     clock_mask <- activity_support$mask
-  })
+  }
   clock <- .repair_lineage_program_ancestry(profile, program, persistent,
     phase, root, cluster, pseudotime, linear$lineage_paths, pairs, cell_expression,
     shared_slope, "clock", clock_mask)
@@ -2685,7 +2681,7 @@ BuildLineageProgramBasis <- function(counts, cluster_labels, pseudotime,
   pairs <- shared[, .(from = terminal.x, to = terminal.y, anchor = state)]
   pairs[, `:=`(pair = seq_len(.N), supported_contrast = FALSE,
     both_resident = states$resident[from] & states$resident[to])]
-  switch(as.character(nrow(pairs) > 0L), "TRUE" = {
+  if (nrow(pairs) > 0L) {
     branch <- merge(pairs[, .(pair, terminal = from, anchor, to)],
       nodes, by = "terminal", allow.cartesian = TRUE)
     branch[, anchor_step := step[match(anchor[1L], state)], by = pair]
@@ -2709,7 +2705,7 @@ BuildLineageProgramBasis <- function(counts, cluster_labels, pseudotime,
     reverse <- pairs[, .(from = to, to = from, reverse_incompatible = incompatible)]
     pairs[reverse, on = .(from, to),
       supported_contrast := both_resident & incompatible & i.reverse_incompatible]
-  })
+  }
   terminals <- copy(states[match(leaves, state)])
   selection <- terminals[, .(candidate_terminals = .N, resident_terminals = sum(resident),
     supported_contrasts = 0L), by = coarse]
@@ -2869,7 +2865,7 @@ SelectPersistentLineageRefinements <- function(program_profiles, cluster_labels,
   pairs <- copy(identity$pairs)
   pairs[, `:=`(from_coarse = fine$coarse[match(from, fine$state)],
     to_coarse = fine$coarse[match(to, fine$state)], net_supported = FALSE)]
-  switch(as.character(nrow(pairs) > 0L), "TRUE" = {
+  if (nrow(pairs) > 0L) {
     pairs[, signed_energy := rowSums((profile[as.character(from), , drop = FALSE] -
       profile[as.character(anchor), , drop = FALSE])^2)]
     pairs[, `:=`(contrast = acquired_loss > acquired_retained,
@@ -2880,7 +2876,7 @@ SelectPersistentLineageRefinements <- function(program_profiles, cluster_labels,
     pairs[reverse, on = .(from, to, anchor),
       net_supported := both_resident & contrast & i.reverse_contrast &
         (net_acquired | i.reverse_net_acquired)]
-  })
+  }
   pairs <- pairs[from_coarse == to_coarse]
   fine_membership <- Matrix::sparseMatrix(i = seq_along(cluster_labels),
     j = match(cluster_labels, fine$state), x = 1)
@@ -2970,7 +2966,7 @@ AllocateRefinedLineageWeights <- function(embedding, cluster_labels, lineage_pat
     parent = rep(seq_along(coarse_paths), lengths(coarse_paths)),
     step = sequence(lengths(coarse_paths)))
   base <- as.matrix(coarse_weights)
-  switch(as.character(!is.null(deferred_weights)), "TRUE" = {
+  if (!is.null(deferred_weights)) {
     state_support <- copy(as.data.table(state_support))
     state_support[mapping, on = "state", coarse := i.coarse]
     deferred_nodes <- data.table(state = unlist(deferred_paths),
@@ -2981,7 +2977,7 @@ AllocateRefinedLineageWeights <- function(embedding, cluster_labels, lineage_pat
     state_support[, defer := private_interior & margin <= 0 & coarse %in% private]
     rows <- which(cluster_labels %in% state_support[defer == TRUE, state])
     base[rows, ] <- deferred_weights[rows, , drop = FALSE]
-  })
+  }
   switch(method, private_entry = {
     children <- data.table(lineage = seq_along(paths), terminal = terminals,
       coarse = mapping$coarse[match(terminals, mapping$state)])
@@ -3108,7 +3104,7 @@ ResolveLineageRefinementByCondition <- function(lineage_weights, reference_weigh
   terminals[, family_size := .N, by = coarse]
   selected <- terminals[family_size > 1L]
   support_table <- data.table()
-  switch(as.character(nrow(selected) > 0L), "TRUE" = {
+  if (nrow(selected) > 0L) {
     families <- unique(selected$coarse)
     group <- match(selected$coarse, families)
     membership <- outer(group, seq_along(families), "==") * 1
@@ -3149,7 +3145,7 @@ ResolveLineageRefinementByCondition <- function(lineage_weights, reference_weigh
       coarse = rep(selected$coarse, times = length(conditions)),
       cells = as.vector(t(support)),
       resolved_children = as.vector(t(supported_children[, group, drop = FALSE])))
-  })
+  }
   list(lineage_weights = weights, reference_weights = reference,
     terminal_order = terminal_order, branch_support = support_table)
 }
@@ -3203,7 +3199,7 @@ RefineLineageProgramTopologyFromCounts <- function(counts, cluster_labels, pseud
   paths <- lapply(lineage_paths, match, table = cl_map$levels)
   root <- paths[[1L]][1L]
   edges <- basis$repaired_edges
-  switch(as.character(!is.null(coarse_labels)), "TRUE" = {
+  if (!is.null(coarse_labels)) {
     coarse <- data.table(state = cl_map$labels, coarse = coarse_labels)[,
       .(coarse = coarse[1L]), by = state][match(seq_len(nrow(basis$program_profiles)), state), coarse]
     repairs <- as.data.table(basis$ancestor_stages$clock$repairs)
@@ -3225,7 +3221,7 @@ RefineLineageProgramTopologyFromCounts <- function(counts, cluster_labels, pseud
     basis$ancestor_stages$clock$repaired_edges <- edges
     basis$ancestor_stages$clock$repairs <- repairs[!to %in% restored$to]
     basis$refinement_continuity <- restored
-  })
+  }
   repaired_paths <- rs_extract_lineages_from_edges(as.integer(edges$from),
     as.integer(edges$to), as.integer(nrow(basis$program_profiles)), as.integer(root))
   basis$ancestor_stages$clock$lineage_paths <- repaired_paths
@@ -3253,23 +3249,23 @@ RefineLineageProgramTopologyFromCounts <- function(counts, cluster_labels, pseud
     cell_counts = counts[match(colnames(basis$program_profiles), rownames(counts)), , drop = FALSE],
     sigma = sigma, knn_conn = knn_conn)
   result$program_basis <- basis
-  switch(as.character(!is.null(coarse_labels) & !is.null(knn_conn)), "TRUE" = {
+  if (!is.null(coarse_labels) & !is.null(knn_conn)) {
     result$refinement_identity <- .select_terminal_state_refinements(
       basis$program_profiles, cluster_labels, coarse_labels, result$lineage_paths, knn_conn)
-  })
+  }
   switch(as.character(count_identity), "TRUE" = {
     result$count_identity <- .persistent_count_identity(
       counts[match(colnames(basis$program_profiles), rownames(counts)), , drop = FALSE],
       cluster_labels, result$lineage_paths, result$prediction)
     result$prediction <- result$count_identity$prediction
   })
-  switch(as.character(!is.null(knn_conn)), "TRUE" = {
+  if (!is.null(knn_conn)) {
     result$rna_identity <- ResolveLineageRNAIdentities(
       counts[match(colnames(basis$program_profiles), rownames(counts)), , drop = FALSE],
       cluster_labels, vapply(result$lineage_paths, tail, integer(1L), n = 1L),
       knn_conn, result$prediction, program_profiles = basis$program_profiles,
       lineage_paths = result$lineage_paths)
-  })
+  }
   result
 }
 
@@ -3285,13 +3281,9 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
   template_index <- seq_len(template_count)
   anchor_code <- match(cluster, terminals)
   anchor_rows <- which(!is.na(anchor_code))
-  anchor_membership <- switch(as.character(is.null(template_membership)),
-    "TRUE" = Matrix::sparseMatrix(i = anchor_rows, j = anchor_code[anchor_rows], x = 1,
-      dims = c(length(cluster), template_count)),
-    "FALSE" = template_membership)
-  aggregate <- switch(as.character(is.null(template_counts)),
-    "TRUE" = as.matrix(counts %*% anchor_membership),
-    "FALSE" = as.matrix(template_counts))
+  anchor_membership <- if (is.null(template_membership)) Matrix::sparseMatrix(i = anchor_rows, j = anchor_code[anchor_rows], x = 1,
+      dims = c(length(cluster), template_count)) else template_membership
+  aggregate <- if (is.null(template_counts)) as.matrix(counts %*% anchor_membership) else as.matrix(template_counts)
   smoothed <- aggregate + aggregate_pseudocount
   composition <- sweep(smoothed, 2L, colSums(smoothed), "/")
   expression_affinity <- crossprod(sqrt(composition))
@@ -3304,10 +3296,10 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
   laplacian <- diag(rowSums(quotient), nrow = nrow(quotient)) - quotient
   interior <- setdiff(seq_len(nrow(laplacian)), terminals)
   reduced <- laplacian[terminals, terminals, drop = FALSE]
-  switch(as.character(length(interior) > 0L), "TRUE" = {
+  if (length(interior) > 0L) {
     reduced <- reduced - laplacian[terminals, interior, drop = FALSE] %*%
       solve(laplacian[interior, interior, drop = FALSE], laplacian[interior, terminals, drop = FALSE])
-  })
+  }
   graph_affinity <- pmax(-reduced, 0)
   diag(graph_affinity) <- 0
   graph_affinity <- graph_affinity / sqrt(outer(rowSums(graph_affinity), rowSums(graph_affinity)))
@@ -3318,7 +3310,7 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
     graph_neighbour == expression_neighbour & graph_neighbour[expression_neighbour] == template_index &
     direct_support
   acquisition_conflict <- rep(FALSE, template_count)
-  switch(as.character(!is.null(program_profiles) & !is.null(lineage_paths)), "TRUE" = {
+  if (!is.null(program_profiles) & !is.null(lineage_paths)) {
     profile <- as.matrix(program_profiles)[match(as.character(cl_map$levels),
       rownames(program_profiles)), , drop = FALSE]
     paths <- lapply(lineage_paths, match, table = cl_map$levels)
@@ -3340,7 +3332,7 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
       rowSums(pmin(raw[pairs$from, , drop = FALSE], raw[pairs$anchor, , drop = FALSE])^2) &
       rowSums(pmax(acquired - target, 0)^2) > rowSums(pmin(acquired, target)^2)
     joined <- joined & !acquisition_conflict & !acquisition_conflict[expression_neighbour]
-  })
+  }
   representative <- fifelse(joined, pmin(template_index, expression_neighbour), template_index)
   identity <- match(representative, unique(representative))
   pooling <- Matrix::sparseMatrix(i = template_index, j = identity, x = 1,
@@ -3350,7 +3342,7 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
   score <- as.matrix(Matrix::t(counts) %*% log(pooled_composition))
   gene_weight <- rep(1, nrow(counts))
   added_cells <- numeric(max(identity))
-  switch(as.character(is.null(template_counts) | !is.null(template_membership)), "TRUE" = {
+  if (is.null(template_counts) | !is.null(template_membership)) {
     anchors <- anchor_membership %*% pooling
     initial_prediction <- max.col(score, ties.method = "first")
     initial_membership <- Matrix::sparseMatrix(i = seq_along(cluster),
@@ -3372,7 +3364,7 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
     weighted_depth <- as.numeric(Matrix::t(counts) %*% gene_weight)
     score <- as.matrix(Matrix::t(counts) %*% (gene_weight * log(pooled_composition))) -
       outer(weighted_depth, log(colSums(gene_weight * pooled_composition)))
-  })
+  }
   list(mapping = data.table(template = template_index, state = terminal_states, identity = identity),
     prediction = identity[prediction], rna_prediction = max.col(score, ties.method = "first"),
     composition = pooled_composition, score = score, gene_weight = gene_weight,
@@ -3461,7 +3453,7 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
   weights <- lineage_weights
   identity_diagnostics <- data.table()
   identity_repairs <- data.table()
-  switch(as.character(nrow(selected) > 0L), "TRUE" = {
+  if (nrow(selected) > 0L) {
     edges <- unique(nodes[!is.na(parent), .(from = parent, to = state)])
     edges[selected, on = c(to = "from"), from := i.target_parent]
     edges[selected, on = "to", from := i.from]
@@ -3497,7 +3489,7 @@ ResolveLineageRNAIdentities <- function(counts, cluster_labels, terminal_states,
     weights <- ComputeLineageWeightsFromKnnGraph(NULL, embedding, cluster, root,
       sigma = sigma, tree = list(edges = edges))
     prediction <- max.col(weights, ties.method = "first")
-  })
+  }
   list(lineage_paths = relist(cl_map$levels[unlist(paths)], paths),
     lineage_weights = weights, prediction = prediction, selected = selected,
     identity_diagnostics = identity_diagnostics, identity_repairs = identity_repairs,
@@ -3524,11 +3516,9 @@ RefineLineageProgramTopology <- function(program_profiles, induced_program,
   plateau <- ReconnectConservedLineageTips(program_profiles, induced_program,
     cluster_labels, pseudotime, forward$lineage_paths, forward$lineage_weights,
     direction = "plateau", prediction = forward$prediction)
-  cross_tip <- switch(as.character(is.null(knn_conn)),
-    "TRUE" = plateau,
-    "FALSE" = .reattach_cross_lineage_tips(program_profiles, induced_program,
+  cross_tip <- if (is.null(knn_conn)) plateau else .reattach_cross_lineage_tips(program_profiles, induced_program,
       cluster_labels, pseudotime, plateau$lineage_paths, plateau$lineage_weights,
-      embedding, knn_conn, ancestor_candidates, sigma = sigma, prediction = plateau$prediction))
+      embedding, knn_conn, ancestor_candidates, sigma = sigma, prediction = plateau$prediction)
   result <- ResolvePersistentLineageMembership(program_profiles, cluster_labels,
     pseudotime, cross_tip$lineage_paths, cross_tip$lineage_weights,
     prediction = cross_tip$prediction, cell_counts = cell_counts)

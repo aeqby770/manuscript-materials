@@ -754,9 +754,8 @@ mod extendr_impl {
 
     /// Extract root->leaf lineage paths from an explicit cluster tree.
     ///
-    /// Variant A uses this with a tree built from the native cell kNN graph
-    /// instead of the centroid MST, so paths, weights and fork placement all
-    /// come from one observed-support structure.
+    /// Passing the kNN cluster tree keeps path extraction, weights and
+    /// fork locations on the same observed edges.
     ///
     /// @param edges_from,edges_to 1-based cluster ids of the tree edges.
     /// @param n_clusters integer.
@@ -979,8 +978,7 @@ mod extendr_impl {
 
     // ── 6. ComputeTemporalLR ────────────────────────────────────────────────
 
-    /// Pseudotime-binned LR scores per (lineage, bin) — the core LineaLinkR Module 1
-    /// output used downstream by taxonomy and lineage-weighting analyses.
+    /// LR scores by lineage and pseudotime bin for role and membership analyses.
     ///
     /// Returns `n_eff_cells` and `lineage_entropy` per row so downstream R-
     /// side reliability gates (`min_n_eff_cells`) can be applied without

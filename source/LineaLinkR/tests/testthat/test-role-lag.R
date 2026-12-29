@@ -46,7 +46,7 @@ test_that("ComputeRoleFeatures outputs lineage count columns", {
                byrow = TRUE)
   lr_db <- list(ligand_rows = list(1L), receptor_rows = list(2L))
   scores <- ComputeTemporalLR(x, ct, lr_db, pt, lw, n_bins = 4L, min_pct = 0.0)
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
   feats <- ComputeRoleFeatures(
     scores, lw, pt, ct,
     h_tilde = matrix(runif(8), nrow = 2, ncol = 4)

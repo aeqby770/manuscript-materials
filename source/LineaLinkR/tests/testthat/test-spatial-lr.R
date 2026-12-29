@@ -128,7 +128,7 @@ test_that("ComputeTemporalLR attaches spatial columns when adjacency given", {
     x, ct, lr_db, pt, lw, n_bins = 4L, min_pct = 0,
     spatial_adjacency = adj, min_spatial_support = 0.05
   )
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
   expect_true(all(c("spatial_support", "spatially_eligible") %in% colnames(scores)))
   expect_true(any(is.finite(scores$spatial_support)))
 })

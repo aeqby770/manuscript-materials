@@ -8,7 +8,7 @@
 // fails to locate any .Call entry points at package load time.
 //
 // The Rust side lives in
-// src/extendr_bindings.rs → `extendr_module! { mod LineaLinkR; ... }`.
+// src/rust/extendr_bindings.rs → `extendr_module! { mod LineaLinkR; ... }`.
 
 void R_init_LineaLinkR_extendr(void *dll);
 

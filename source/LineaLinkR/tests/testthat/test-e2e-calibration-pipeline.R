@@ -24,7 +24,7 @@ test_that("E2E: TemporalLR -> FakeLR -> TemporalPerm -> MergeEvidence", {
     f$x, f$ct, f$lr_db, f$pt, f$lw,
     n_bins = f$n_bins, min_pct = 0.0
   )
-  skip_if(nrow(scores) == 0L, "no LR scores in fixture")
+  expect_gt(nrow(scores), 0L)
 
   fake <- ComputeTrajectoryFakeLRNull(
     f$x, f$ct, f$lr_db,

@@ -95,7 +95,7 @@ test_that("BootstrapRoleInference returns stability for formal trajectories", {
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 6L, min_pct = 0.0
   )
   scores <- res$scores
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
 
   merged <- MergeEvidence(scores)
   feats <- ComputeRoleFeatures(
@@ -146,7 +146,7 @@ test_that("BootstrapRoleInference cell mode requires pseudotime and lw", {
   scores <- ComputeTemporalLR(
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 4L, min_pct = 0.0
   )
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
   feats <- ComputeRoleFeatures(
     scores, f$lw, f$pt, f$ct,
     h_tilde = matrix(runif(8), nrow = 2, ncol = 4)
@@ -178,7 +178,7 @@ test_that("BootstrapRoleInference is backward compatible with ComputeRoleInferen
   scores <- ComputeTemporalLR(
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 4L, min_pct = 0.0
   )
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
   feats <- ComputeRoleFeatures(
     scores, f$lw, f$pt, f$ct,
     h_tilde = matrix(runif(8), nrow = 2, ncol = 4)
@@ -200,7 +200,7 @@ test_that("BootstrapRoleInference block mode runs with rebuild_context", {
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 6L, min_pct = 0.0
   )
   scores <- res$scores
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
 
   merged <- MergeEvidence(scores)
   feats <- ComputeRoleFeatures(

@@ -19,7 +19,7 @@ make_lag_fixture <- function() {
   scores <- ComputeTemporalLR(
     x, ct, lr_db, pt, lw, n_bins = n_bins, min_pct = 0.0
   )
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
   block_labels <- rep(c("donor_A", "donor_B"), each = n_cells / 2)
   list(
     x = x, ct = ct, pt = pt, lw = lw, lr_db = lr_db,
@@ -165,7 +165,7 @@ test_that("MergeLagIntoRoleFeatures and compute_lag integrate with role features
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = f$n_bins, min_pct = 0.0
   )
   scores <- res$scores
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
   feats <- ComputeRoleFeatures(
     scores, f$lw, f$pt, f$ct,
     intermediate = res$intermediate,

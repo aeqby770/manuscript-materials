@@ -262,16 +262,16 @@ ComputeForkContrastsEvent <- function(
       program_paths[,lineage:=as.integer(as.character(lineage))]
       program_paths[,position:=seq_len(.N),by=lineage]
       units <- lapply(units,function(u) {
-        post_nodes <- switch(as.character(segment_mode),"TRUE"={
+        post_nodes <- if (segment_mode) {
           nodes <- data.table::as.data.table(stack(setNames(u$segment_post_nodes,seq_along(u$children))))
           data.table::setnames(nodes,c("values","ind"),c("node","child_index"))
           nodes[,child_index:=as.integer(as.character(child_index))]
           nodes
-        },"FALSE"={
+        } else {
           starts <- program_paths[node%in%u$children,.(lineage,child=node,child_pos=position)]
           unique(merge(program_paths,starts,by="lineage",allow.cartesian=TRUE)[position>=child_pos,
             .(node,child_index=match(child,u$children))])
-        })
+        }
         pre_nodes <- if (segment_mode) u$segment_pre_nodes else u$event_node
         u$child_program_overlap <- lapply(profile_list,function(profile) {
           sizes <- attr(profile,"cell_count")
@@ -295,7 +295,7 @@ ComputeForkContrastsEvent <- function(
   })
 
   # --- Score units ---------------------------------------------------------
-  # Per-bin scoring on the unit's own grid (plus the exact boundary for D1),
+  # Score each unit on its own grid, including the split point in exact mode,
   # then the shared-window aggregation: each side averages the
   # `window_bins` bins next to the fork over bins where the focal child and at
   # least one sibling child are both supported. Units sharing one scoring
@@ -324,9 +324,9 @@ ComputeForkContrastsEvent <- function(
     } else {
       lw
     }
-    switch(as.character(!is.null(units_override) && !segment_mode &&
+    if (!is.null(units_override) && !segment_mode &&
                         event_scope == "all" && !is.null(lineage_paths) &&
-                        !is.null(lineage_clusters)), "TRUE" = {
+                        !is.null(lineage_clusters)) {
       post_cells <- is.finite(pt) & pt >= u0$post_lo & pt <= u0$post_hi
       child_nodes <- lapply(seq_along(u0$children), function(k) {
         unique(unlist(lapply(lineage_paths[u0$desc[[k]]], function(path) {
@@ -339,7 +339,7 @@ ComputeForkContrastsEvent <- function(
       child_weights <- w_score[, seq_along(u0$children), drop = FALSE] * allowed
       w_score <- cbind(child_weights,
                        pmax(0, rowSums(lw) - rowSums(child_weights)))
-    })
+    }
     if (is.null(u0$grid)) {
       stop("event unit lacks `grid`; rebuild units with this version",
            call. = FALSE)
@@ -1174,15 +1174,14 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
   if (!nrow(events)) return(out)
   # The optional adjacent-bin grid is scored from the same original cells,
   # at the same scale and effective-count threshold. Fine observations win.
-  fallback <- switch(as.character(is.null(fallback_temporal_lr)),
-    "TRUE" = NULL, "FALSE" = {
+  fallback <- if (is.null(fallback_temporal_lr)) NULL else {
       coarse <- AddLateForkPersistence(fork_contrasts, fallback_temporal_lr,
         lineage_paths, expression_mean_mode, sibling_scope, persistence_mode,
         fallback_temporal_lr = NULL)
       observed <- is.finite(coarse$persistence_change_contrast) & coarse$n_late_bins >= 1L
       coarse$persistence_support[observed] <- "late_observed_adjacent_bins"
       coarse
-    })
+    }
 
   paths <- data.table::as.data.table(stack(setNames(
     lineage_paths, seq_along(lineage_paths)
@@ -1273,7 +1272,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
   phase_bins <- phase_cells[, .(focal = sum(activity[focal]),
     other = mean(activity[!focal]), complete = .N == n_panel[1L] & sum(focal) == 1L),
     by = .(event_row, mid)][complete %in% TRUE]
-  switch(as.character("sample_component" %in% names(phase)), "TRUE" = {
+  if ("sample_component" %in% names(phase)) {
     phase_components <- phase[, .(mass = sum(weight_mass_cells), child = child[1L],
       n_panel = n_panel[1L]), by = .(event_row, mid, next_node, sample_component)]
     phase_components[, coefficient := data.table::fifelse(next_node == child,
@@ -1284,7 +1283,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
           max(abs(balance)) < sqrt(.Machine$double.eps)), by = .(event_row, mid)]
     phase_bins <- merge(phase_bins,
       phase_identifiable[identifiable %in% TRUE, .(event_row, mid)], by = c("event_row", "mid"))
-  })
+  }
   phase_summary <- phase_bins[, .(late_focal_activity_native = mean(focal),
     late_other_activity_native = mean(other), late_phase_start = sort(mid)[1L],
     late_phase_end = sort(mid, decreasing = TRUE)[1L], n_late_phase_bins = .N), by = event_row]
@@ -1310,7 +1309,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
     pair_bins <- pair_cells[, .(focal = sum(activity[focal]),
       other = sum(activity[!focal]), complete = .N == 2L & sum(focal) == 1L),
       by = .(event_row, sibling_child, mid)][complete %in% TRUE]
-    switch(as.character("sample_component" %in% names(pair_rows)), "TRUE" = {
+    if ("sample_component" %in% names(pair_rows)) {
       pair_components <- pair_rows[, .(mass = sum(weight_mass_cells), child = child[1L]),
         by = .(event_row, sibling_child, mid, next_node, sample_component)]
       pair_components[, coefficient := data.table::fifelse(next_node == child, 1, -1) *
@@ -1322,7 +1321,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
           by = .(event_row, sibling_child, mid)]
       pair_bins <- merge(pair_bins, pair_identifiable[identifiable %in% TRUE,
         .(event_row, sibling_child, mid)], by = c("event_row", "sibling_child", "mid"))
-    })
+    }
     pair_windows <- pair_bins[, .(focal = mean(focal), other = mean(other),
       phase_start = min(mid), phase_end = max(mid), n_bins = .N),
       by = .(event_row, sibling_child)]
@@ -1355,7 +1354,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
       n_late_bins = n_late_phase_bins,
       persistence_phase_start = late_phase_start, persistence_phase_end = late_phase_end)]
   } else {
-    if (!nrow(joined)) return(switch(as.character(is.null(fallback)), "TRUE" = out, "FALSE" = fallback))
+    if (!nrow(joined)) return(if (is.null(fallback)) out else fallback)
     ends <- joined[, .(group_end = max(mid)),
                    by = .(event_row, branch_group)]
     ends <- ends[, .(common_end = min(group_end), n_groups = .N),
@@ -1369,11 +1368,11 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
     bin_score <- joined[, .(
       score = sum(score * weight_mass_cells) / sum(weight_mass_cells)
     ), by = .(event_row, bin, branch_group)]
-    if (!all(c("focal", "other") %in% bin_score$branch_group)) return(switch(as.character(is.null(fallback)), "TRUE" = out, "FALSE" = fallback))
+    if (!all(c("focal", "other") %in% bin_score$branch_group)) return(if (is.null(fallback)) out else fallback)
     matched <- data.table::dcast(bin_score, event_row + bin ~ branch_group,
                                  value.var = "score")
     matched <- matched[is.finite(focal) & is.finite(other)]
-    switch(as.character("sample_component" %in% names(joined)), "TRUE" = {
+    if ("sample_component" %in% names(joined)) {
       component_weights <- joined[, .(mass = sum(weight_mass_cells)),
         by = .(event_row, bin, branch_group, sample_component)]
       component_weights[, coefficient := data.table::fifelse(branch_group == "focal", 1, -1) *
@@ -1384,7 +1383,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
             max(abs(balance)) < sqrt(.Machine$double.eps)), by = .(event_row, bin)]
       matched <- merge(matched, identifiable[identifiable %in% TRUE, .(event_row, bin)],
         by = c("event_row", "bin"))
-    })
+    }
     late <- matched[, .(late_contrast = mean(focal - other),
       persistence_focal_activity=mean(focal),persistence_other_activity=mean(other),
       n_late_bins = .N), by = event_row]
@@ -1427,7 +1426,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
       unobserved_score
     )
   })
-  switch(as.character(!is.null(fallback)), "TRUE" = {
+  if (!is.null(fallback)) {
     take <- !known_late & is.finite(fallback$persistence_change_contrast) &
       fallback$n_late_bins >= 1L
     fields <- c("late_contrast", "n_late_bins", "persistence_phase_start",
@@ -1435,7 +1434,7 @@ AddLateForkPersistence <- function(fork_contrasts, temporal_lr,
       "persistence_other_activity", "persistent_positive_score",
       "persistence_change_contrast", phase_fields, "phase_pattern", "persistence_support")
     out[take, fields] <- fallback[take, fields]
-  })
+  }
   out
 }
 
@@ -1487,11 +1486,11 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
   background <- match.arg(background)
   time_coordinate <- match.arg(time_coordinate)
   switch(time_coordinate,observed_calendar={
-    switch(as.character(!is.null(temporal_lr$lineage_paths)),"TRUE"={
+    if (!is.null(temporal_lr$lineage_paths)) {
       lineage_paths <- temporal_lr$lineage_paths
-    })
+    }
   })
-  switch(as.character(!is.null(condition_labels)), "TRUE" = {
+  if (!is.null(condition_labels)) {
     conditions <- as.character(condition_labels)
     stopifnot(length(conditions) == nrow(temporal_lr$scores), !anyNA(conditions))
     strata <- setdiff(unique(conditions), reference_conditions)
@@ -1509,7 +1508,7 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
     result <- as.data.frame(data.table::rbindlist(conditioned, use.names = TRUE, fill = TRUE))
     attr(result, "event_units") <- attr(fork_contrasts, "event_units")
     return(result)
-  })
+  }
   out <- fork_contrasts
   out$cohort_effect <- rep(NA_real_,nrow(out))
   out$cohort_pulse_weight <- rep(0,nrow(out))
@@ -1565,7 +1564,7 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
   })
   events <- data.table::copy(data.table::as.data.table(fork_contrasts))[, event_row := .I]
   events <- events[time_coordinate == "observed_calendar" | (evaluable %in% TRUE & is.finite(sibling_contrast))]
-  switch(as.character(nrow(events) == 0L), "TRUE" = return(out))
+  if (nrow(events) == 0L) return(out)
   if (time_coordinate == "state_pseudotime" &&
       identical(temporal_lr$observation_scope, "native_event_segment_populations")) {
     panel <- events[, .(next_node = as.integer(unlist(strsplit(sibling_children, ",", fixed = TRUE)))),
@@ -1617,8 +1616,8 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
       all(temporal[, .(n_times = data.table::uniqueN(observed_calendar_time)),
         by = biological_sample]$n_times == 1L))
   })
-  switch(as.character(identical(attr(fork_contrasts, "event_units")$activity_transform,
-    "log_exposure")), "TRUE" = temporal[, activity := -log1p(-activity)])
+  if (identical(attr(fork_contrasts, "event_units")$activity_transform,
+    "log_exposure")) temporal[, activity := -log1p(-activity)]
   temporal <- temporal[structural_valid %in% TRUE & is.finite(activity) &
     is.finite(weight_mass_cells) & weight_mass_cells > 0]
   joined <- merge(members, temporal[, .(pair_idx, source, target, lineage, bin,
@@ -1660,7 +1659,7 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
   })
   curve[, n_time := data.table::uniqueN(mid), by = event_row]
   curve <- curve[n_time >= 2L]
-  switch(as.character(nrow(curve) == 0L), "TRUE" = return(out))
+  if (nrow(curve) == 0L) return(out)
   # Identical support and weights share one design factorization across all LR
   # responses. No response value or known biological label defines a batch.
   curve[, context := .GRP, by = .(biological_sample, mid, next_node, mass, focal,event_anchor)]
@@ -1689,29 +1688,25 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
     time_end <- max(support$mid)
     shared_anchor <- background=="branch_conditioned" && time_coordinate=="state_pseudotime" &&
       all(is.finite(support$event_anchor))
-    switch(as.character(shared_anchor),"TRUE"={
+    if (shared_anchor) {
       time_start <- min(time_end,unique(support$event_anchor))
-    })
+    }
     time <- (support$mid - time_start) / (time_end - time_start)
-    switch(as.character(shared_anchor),"TRUE"={
+    if (shared_anchor) {
       time <- pmax(0,time)
-    })
+    }
     focal <- support$focal
     support[, sample_child := .GRP, by = .(biological_sample, next_node)]
     support[, sample_time := .GRP, by = .(biological_sample, mid)]
     baseline <- switch(background,
       branch_conditioned = switch(as.character(condition_on_sample),
         "TRUE" = switch(time_coordinate,
-          state_pseudotime=switch(as.character(shared_anchor),
-            "TRUE"=outer(support$sample_time,unique(support$sample_time),"==")*1,
-            "FALSE"=cbind(outer(support$sample_child,unique(support$sample_child),"=="),
-              outer(support$sample_time,unique(support$sample_time),"=="))*1),
+          state_pseudotime=if (shared_anchor) outer(support$sample_time,unique(support$sample_time),"==")*1 else cbind(outer(support$sample_child,unique(support$sample_child),"=="),
+              outer(support$sample_time,unique(support$sample_time),"=="))*1,
           observed_calendar=cbind(
             outer(support$sample_child,unique(support$sample_child),"=="),
             outer(support$sample_time,unique(support$sample_time),"=="))*1),
-        "FALSE" = switch(as.character(shared_anchor),
-          "TRUE"=stats::model.matrix(~factor(mid),support),
-          "FALSE"=stats::model.matrix(~factor(next_node)+factor(mid),support))),
+        "FALSE" = if (shared_anchor) stats::model.matrix(~factor(mid),support) else stats::model.matrix(~factor(next_node)+factor(mid),support)),
       focal_only = switch(as.character(condition_on_sample),
         "TRUE" = outer(support$biological_sample, unique(support$biological_sample), "==") * 1,
         "FALSE" = matrix(1, nrow = nrow(support), ncol = 1L)))
@@ -1911,7 +1906,7 @@ SummarizeForkDynamics <- function(fork_contrasts, temporal_lr, lineage_paths,
   out$dynamic_transition_model[transition_best$event_row] <- transition_best$model
   out$dynamic_transition_status[transition_best$event_row] <- "observed_interval"
   fits <- fits[!model %in% c("interval_step", "interval_pulse")]
-  switch(as.character(nrow(fits) == 0L), "TRUE" = return(out))
+  if (nrow(fits) == 0L) return(out)
   # A null-only design supplies no comparison. Keep the observed support
   # counts so that the local contrast can be distinguished from a fitted zero.
   if (background == "branch_conditioned" && time_coordinate == "state_pseudotime") {
@@ -2050,9 +2045,8 @@ ComputeResidentSenderEventsFromCells <- function(
     support_membership * (knn_conn %*% support_membership)))]
   support <- merge(support_groups, support, by = "support_group")
   structural_history <- NULL
-  switch(as.character(is.null(observed_time) &&
-    structural_reference %in% c("parent_graph", "parent_nearest")),
-    "TRUE" = {
+  if (is.null(observed_time) &&
+    structural_reference %in% c("parent_graph", "parent_nearest")) {
       branches <- data.table::rbindlist(lapply(event_units$units, "[",
         c("event_node", "segment_post_nodes")))
       parent_nodes <- unique(data.table::data.table(
@@ -2082,9 +2076,9 @@ ComputeResidentSenderEventsFromCells <- function(
           structural_history <- structural_history[, .SD[1L], by = .(receiver_event, query_group)]
           structural_history[, weight := 1]
         })
-    })
+    }
   history <- NULL
-  switch(as.character(!is.null(observed_time)), "TRUE" = {
+  if (!is.null(observed_time)) {
     context <- unique(data.table::data.table(stage = as.character(stage),
       time = observed_time, condition = condition))
     groups <- merge(groups, context, by = "stage")
@@ -2113,7 +2107,7 @@ ComputeResidentSenderEventsFromCells <- function(
     history[, population_distance := rowSums((population_delta %*% precision) * population_delta)]
     data.table::setorder(history, query_group, -same_type, population_distance, distance, pre_group)
     history <- history[, .SD[1L], by = query_group]
-  })
+  }
   events <- ComputeResidentSenderEvents(profile, pair_map, event_units,
     support[scope == "branch"], support[scope == "parent"], hill_scale, as.character(context_order),
     min_cells = min_cells, min_pct = min_pct, lineage_paths = lineage_paths,
@@ -2251,12 +2245,10 @@ ComputeResidentSenderEvents <- function(
       .(expression = min(expression)), by = .(group, node, stage, type, pair_idx, role)]
     fields <- data.table::dcast(fields, group + node + stage + type + pair_idx ~ role,
       value.var = "expression")
-    prior <- switch(as.character(is.null(history_matches)),
-      "TRUE" = merge(events[, .(event_id, receiver_event, stage, target,
+    prior <- if (is.null(history_matches)) merge(events[, .(event_id, receiver_event, stage, target,
         pair_idx, history_L = L_sender)],
         fields[, .(receiver_event = node, stage, target = type, pair_idx, history_R = R)],
-        by = c("receiver_event", "stage", "target", "pair_idx"), all.x = TRUE),
-      "FALSE" = {
+        by = c("receiver_event", "stage", "target", "pair_idx"), all.x = TRUE) else {
         history <- merge(data.table::as.data.table(history_matches), fields,
           by.x = "pre_group", by.y = "group", allow.cartesian = TRUE)
         prior <- merge(events[, .(event_id, pair_idx, source_group, target_group)],
@@ -2264,9 +2256,9 @@ ComputeResidentSenderEvents <- function(
           by = c("source_group", "pair_idx"), all.x = TRUE)
         merge(prior, history[, .(target_group = query_group, pair_idx, history_R = R)],
           by = c("target_group", "pair_idx"), all.x = TRUE)
-      })
+      }
     events[prior, on = "event_id", `:=`(history_L = i.history_L, history_R = i.history_R)]
-    switch(as.character(!is.null(structural_matches)), "TRUE" = {
+    if (!is.null(structural_matches)) {
       structural_prior <- merge(data.table::as.data.table(structural_matches),
         fields[, .(pre_group = group, pair_idx, reference_R = R)],
         by = "pre_group", allow.cartesian = TRUE)[,
@@ -2276,7 +2268,7 @@ ComputeResidentSenderEvents <- function(
         .(event_id, receiver_event, target_group, pair_idx)], structural_prior,
         by = c("receiver_event", "target_group", "pair_idx"))
       events[missing_prior, on = "event_id", history_R := i.reference_R]
-    })
+    }
     source_reference <- merge(events[, .(event_id, receiver_node, stage, source, pair_idx)],
       fields[, .(receiver_node = node, stage, source = type, pair_idx, reference_L = L)],
       by = c("receiver_node", "stage", "source", "pair_idx"), all.x = TRUE)
@@ -2447,10 +2439,8 @@ ProjectEventResponseProgramme <- function(model, expr, event_state = NULL) {
       state_index <- match(as.character(event_state), colnames(weights))
       scores[cbind(state_index, seq_len(ncol(query)))]
     },
-    event_prototypes = switch(as.character(ncol(model$positive_centroids) > 0L &&
-      ncol(model$negative_centroids) > 0L),
-      "FALSE" = rep(NA_real_, ncol(query)),
-      "TRUE" = {
+    event_prototypes = if (ncol(model$positive_centroids) > 0L &&
+      ncol(model$negative_centroids) > 0L) {
         mu_positive <- model$positive_centroids[shared, , drop = FALSE]
         mu_negative <- model$negative_centroids[shared, , drop = FALSE]
         positive_logits <- sweep(as.matrix(Matrix::crossprod(mu_positive, query)),
@@ -2461,7 +2451,7 @@ ProjectEventResponseProgramme <- function(model, expr, event_state = NULL) {
         negative_index <- max.col(t(negative_logits), ties.method = "first")
         positive_logits[cbind(positive_index, seq_len(ncol(query)))] -
           negative_logits[cbind(negative_index, seq_len(ncol(query)))]
-      }))
+      } else rep(NA_real_, ncol(query)))
   stats::setNames(response, colnames(expr))
 }
 
@@ -2514,9 +2504,8 @@ ComputeObservedCalendarLR <- function(
     keep <- as.character(sample_labels) == .BY$biological_sample
     sample_bin <- match(.BY$observed_time, times)
     observed_types <- unique(celltypes[keep])
-    requested <- switch(as.character(is.null(requested_contexts)), "TRUE" = NULL,
-      "FALSE" = data.table::as.data.table(requested_contexts)[
-        source %in% observed_types & target %in% observed_types])
+    requested <- if (is.null(requested_contexts)) NULL else data.table::as.data.table(requested_contexts)[
+        source %in% observed_types & target %in% observed_types]
     weights <- subtree_weights[keep, , drop = FALSE]
     pooled <- which(celltypes[keep]%in%pooled_celltypes)
     weights[pooled,] <- rep.int(1,length(pooled)*ncol(weights))
@@ -2676,10 +2665,8 @@ SummarizeObservedSiblingLevels <- function(temporal_lr, event_units,
   sides <- data.table::rbindlist(lapply(event_units$units,"[",
     c("event_node","children")),idcol="unit_id")
   data.table::setnames(sides,"children","child")
-  contexts <- switch(as.character(is.null(temporal_lr$requested_contexts)),
-    "TRUE"=unique(raw[,.(pair_idx,source,target)]),
-    "FALSE"=unique(data.table::as.data.table(temporal_lr$requested_contexts)[,
-      .(pair_idx,source,target)]))
+  contexts <- if (is.null(temporal_lr$requested_contexts)) unique(raw[,.(pair_idx,source,target)]) else unique(data.table::as.data.table(temporal_lr$requested_contexts)[,
+      .(pair_idx,source,target)])
   conditions <- unique(observations[,.(condition)])
   contexts[,join_key:=1L]
   conditions[,join_key:=1L]

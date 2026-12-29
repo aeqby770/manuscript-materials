@@ -31,7 +31,7 @@ test_that("formal donor-rescore auto-enables temporal_null_per_block", {
   block_labels <- rep(c("A", "B", "C"), each = 30L)
   lr_db <- list(ligand_rows = list(1L), receptor_rows = list(2L))
   scores <- ComputeTemporalLR(x, ct, lr_db, pt, lw, n_bins = 4L, min_pct = 0)
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
   out <- ComputeTemporalEffectsBySample(
     scores, block_labels, pt, lw,
     expr = x, celltypes = ct, lr_db = lr_db,

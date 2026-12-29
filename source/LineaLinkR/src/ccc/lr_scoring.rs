@@ -666,7 +666,7 @@ pub fn compute_lr_scores(
     results
 }
 
-/// Pseudotime-binned LR scoring (LineaLinkR Module 1) — memory-efficient.
+/// Compute ligand–receptor activity in pseudotime bins.
 ///
 /// The accumulator is sized from the unique gene indices used by the LR
 /// database rather than from the full expression matrix, so memory scales with

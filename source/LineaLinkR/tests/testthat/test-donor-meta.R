@@ -45,7 +45,7 @@ test_that("ComputeTemporalEffectsBySample requires formal rescoring inputs", {
   block_labels <- rep(c("A", "B", "C"), each = 30L)
   lr_db <- list(ligand_rows = list(1L), receptor_rows = list(2L))
   scores <- ComputeTemporalLR(x, ct, lr_db, pt, lw, n_bins = 4L, min_pct = 0)
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
 
   expect_error(
     ComputeTemporalEffectsBySample(
@@ -139,7 +139,7 @@ test_that("temporal_null_per_block populates p_temporal_block", {
   block_labels <- rep(c("A", "B", "C"), each = 30L)
   lr_db <- list(ligand_rows = list(1L), receptor_rows = list(2L))
   scores <- ComputeTemporalLR(x, ct, lr_db, pt, lw, n_bins = 4L, min_pct = 0)
-  skip_if(nrow(scores) == 0L, "no scores")
+  expect_gt(nrow(scores), 0L)
 
   out <- ComputeTemporalEffectsBySample(
     scores, block_labels, pt, lw,

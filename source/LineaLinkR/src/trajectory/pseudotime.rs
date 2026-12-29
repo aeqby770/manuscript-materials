@@ -1,41 +1,9 @@
-//! Pseudotime, lineage weights, and fate probabilities.
+//! Pseudotime, lineage weights and fate probabilities.
 //!
-//! ## Comparison with Slingshot (Street et al., 2018)
-//!
-//! Slingshot constructs trajectories via:
-//!   1. MST on cluster centroids (same as this impl.)
-//!   2. **Simultaneous principal curves** fitted iteratively in the ambient
-//!      embedding space (`princurve::principal_curve`, smoother = "lowess")
-//!   3. `shrink.common`: pre-bifurcation cells are pulled toward the shared
-//!      portion of diverging lineages, preventing double-counting of early cells
-//!   4. Cell pseudotime = arc-length projection onto each principal curve
-//!
-//! This implementation simplifies to:
-//!   1. MST on cluster centroids (step 1 identical)
-//!   2. **Piecewise-linear path through centroids** — no smooth curve fitting
-//!   3. Gaussian soft-assignment to MST branches (no shrink.common)
-//!   4. Dijkstra pseudotime on cell-level kNN graph (fuzzy weights option)
-//!
-//! ## Comparison with Palantir (Setty et al., 2019)
-//!
-//! Palantir uses:
-//!   1. **Diffusion maps** to construct a low-dimensional Markov chain that
-//!      respects the data manifold (not a kNN graph with Euclidean weights)
-//!   2. Multi-scale space from diffusion eigenvectors (entropy-based terminal
-//!      state identification)
-//!   3. **Probabilistic pseudotime** via harmonic function on Markov chain
-//!   4. Fate probabilities via absorbing Markov chain (same concept, different
-//!      graph construction)
-//!
-//! This implementation:
-//!   1. Uses Dijkstra on a kNN L2-distance graph, optionally after converting
-//!      distances to locally scaled fuzzy memberships
-//!   2. Identifies terminal states by user-supplied cluster labels
-//!   3. Pseudotime = shortest path from root cell
-//!   4. Fate probabilities via sigmoid-gated directed Markov chain (power iter.)
-//!
-//! Locally scaled fuzzy memberships reduce the influence of low-confidence
-//! kNN edges before shortest-path distances are computed.
+//! Cell-level pseudotime follows shortest paths on the cell graph. Piecewise
+//! linear paths through state centroids provide the geometry for soft lineage
+//! assignments. Distances along the graph and distances to paths serve
+//! different purposes and need not use the same scale.
 
 use rayon::prelude::*;
 use std::cmp::Ordering;
@@ -149,8 +117,6 @@ fn dijkstra_precise(
 /// - 0   => lineage-certain cells (weight concentrated in one lineage)
 /// - 1   => maximally ambiguous cells (uniform weights across lineages)
 ///
-/// This provides a direct, quantitative flag for bifurcation ambiguity and is
-/// intended to operationalize the `H(Ψ)` caveat discussed in LineaLinkR Module 1.
 pub fn lineage_entropy(lineage_weights: &[f32], n_cells: usize, n_lineages: usize) -> Vec<f32> {
     if n_lineages <= 1 {
         return vec![0.0; n_cells];
@@ -1097,13 +1063,9 @@ pub fn directed_markov(
             // Soft-gate: ALL neighbours get a transition weight, forward ones dominate.
             //
             // Edge weight = 1/(d+ε): distance-inverse, independent of bandwidth.
-            // Using a Gaussian kernel exp(-d²/2bw²) here is WRONG for PCA-space distances
-            // (d ~ 0.3-5.0) combined with pseudotime bandwidth (bw ~ 0.05): the exponent
-            // reaches -200, causing f32 underflow to exactly 0.  When all w_edge=0 the
-            // row sum s=0 and fate_probabilities converges to all-zeros.
-            // The kNN graph structure already encodes proximity; no secondary Gaussian
-            // is needed.  distance-inverse keeps near neighbours more influential without
-            // scale-dependent underflow.
+            // Pseudotime bandwidths are small relative to PCA distances.
+            // Inverse distance keeps positive edge mass where an f32
+            // Gaussian weight would underflow to zero.
             let mut edges: Vec<(usize, f32)> = neighbors[i]
                 .iter()
                 .filter_map(|&(j, d)| {

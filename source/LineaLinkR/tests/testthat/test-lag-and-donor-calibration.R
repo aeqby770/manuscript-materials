@@ -31,7 +31,7 @@ test_that("gene-level lag profiles respect non-contiguous high cell indices", {
   scores <- ComputeTemporalLR(
     x, ct, lr_db, pt, lw, n_bins = n_bins, min_pct = 0, min_n_eff = 0.1
   )
-  skip_if(nrow(scores) == 0L, "no pooled scores")
+  expect_gt(nrow(scores), 0L)
   lag <- ComputeLigandReceptorLag(
     scores, lw, pt, ct,
     n_bins = n_bins,

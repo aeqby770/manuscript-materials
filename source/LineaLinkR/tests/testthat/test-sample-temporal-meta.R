@@ -20,7 +20,7 @@ make_block_fixture <- function(n_cells = 120L, n_blocks = 3L) {
   scores <- ComputeTemporalLR(
     x, ct, lr_db, pt, lw, n_bins = n_bins, min_pct = 0.0
   )
-  skip_if(nrow(scores) == 0L, "no LR scores in fixture")
+  expect_gt(nrow(scores), 0L)
   fake_cal <- unique(scores[, c("pair_idx", "source", "target", "lineage")])
   fake_cal$p_fake <- runif(nrow(fake_cal), 0.001, 0.2)
   fake_cal$q_fake <- stats::p.adjust(fake_cal$p_fake, method = "BH")

@@ -895,11 +895,9 @@ ComposeForkEvidence <- function(fork_contrasts, response_support = NULL,
     groups[, weight := weight / sum(weight), by = context]
     mapping <- data.table::as.data.table(pair_gene_map)[,
       .(pair_idx, ligand = ligand_genes, receptor = receptor_genes)]
-    candidates <- switch(as.character(is.null(nomination_candidates)),
-      "TRUE" = merge(unique(groups[, .(context, join_key = 1L)]),
+    candidates <- if (is.null(nomination_candidates)) merge(unique(groups[, .(context, join_key = 1L)]),
         unique(mapping[, .(ligand, receptor, join_key = 1L)]),
-        by = "join_key", allow.cartesian = TRUE)[, join_key := NULL],
-      "FALSE" = data.table::copy(data.table::as.data.table(nomination_candidates)))
+        by = "join_key", allow.cartesian = TRUE)[, join_key := NULL] else data.table::copy(data.table::as.data.table(nomination_candidates))
     fields <- intersect(c("event_ranking_score", "no_fork_ranking_score",
       "sample_unadjusted_ranking_score"), names(out))
     opportunity_id <- as.character(seq_len(nrow(out)))

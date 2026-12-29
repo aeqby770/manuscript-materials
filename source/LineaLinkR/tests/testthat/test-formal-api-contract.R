@@ -46,7 +46,7 @@ test_that("ComputeTrajectoryFakeLRNull rejects n_fake_per_real < 100", {
   )
 })
 
-test_that("adaptive APIs run without experimental warning", {
+test_that("ComputeAdaptiveTemporalPermutation runs without warnings on a two-type fixture", {
   f <- local({
     skip_if_not_installed("Matrix")
     set.seed(3)

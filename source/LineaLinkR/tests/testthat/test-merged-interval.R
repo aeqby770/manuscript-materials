@@ -1,6 +1,5 @@
-# Variant B: merged adjacent bins on a thin side, fixed sisters, post-only
-# output. Raw inputs are real (scoring runs through the package); only the
-# support pattern of the score table is edited to create thin sides.
+# Score synthetic cells with ComputeTemporalLRWithIntermediate(), then mask
+# selected pre-fork bins to test pooling across adjacent intervals.
 
 make_merged_fixture <- function() {
   set.seed(7)

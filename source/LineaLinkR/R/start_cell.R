@@ -1120,8 +1120,8 @@ InferStartCellAttractor <- function(embedding,
   uncovered_cells <- rs_attractor_unreachable_cells(
     as.integer(t(nn_idx)), as.numeric(t(nn_dists)),
     as.integer(terminal_cells), as.integer(n_cells), as.integer(ncol(nn_idx)))
-  switch(as.character(isTRUE(complete_terminal_coverage) &&
-                      length(uncovered_cells) > 0L), "TRUE" = {
+  if (isTRUE(complete_terminal_coverage) &&
+                      length(uncovered_cells) > 0L) {
     valid_edge <- nn_idx > 0L & nn_idx <= n_cells & is.finite(nn_dists)
     edge_from <- row(nn_idx)[valid_edge]
     edge_to <- nn_idx[valid_edge]
@@ -1142,7 +1142,7 @@ InferStartCellAttractor <- function(embedding,
     terminal_cells <- c(terminal_cells, terminal_coverage_added)
     attractor_clusters <- unique(c(attractor_clusters, cl[terminal_coverage_added]))
     attractor_states$selected <- cl_ids %in% attractor_clusters
-  })
+  }
 
   if (identical(on_unreachable, "return")) {
     unreachable <- rs_attractor_unreachable_cells(

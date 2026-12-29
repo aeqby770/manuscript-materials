@@ -1,5 +1,4 @@
-# Variant A: cluster tree from the native cell kNN graph, and consistency of
-# paths / weights / fork placement derived from it.
+# Derive the cluster tree, lineage paths, weights and fork locations from the same kNN graph.
 
 make_knn_tree_fixture <- function() {
   # Three clusters in a chain: 1-2-3 plus an isolated cluster 4.

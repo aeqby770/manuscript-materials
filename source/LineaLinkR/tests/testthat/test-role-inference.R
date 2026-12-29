@@ -25,7 +25,7 @@ test_that("ComputeRoleFeatures derives timing and specificity", {
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 6L, min_pct = 0.0
   )
   scores <- res$scores
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
 
   feats <- ComputeRoleFeatures(
     scores, f$lw, f$pt, f$ct, intermediate = res$intermediate
@@ -51,7 +51,7 @@ test_that("ComputeRoleFeatures specificity sums to one per (pair, s, t, bin)", {
   scores <- ComputeTemporalLR(
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 4L, min_pct = 0.0
   )
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
   feats <- ComputeRoleFeatures(
     scores, f$lw, f$pt, f$ct,
     h_tilde = matrix(runif(8), nrow = 2, ncol = 4)
@@ -74,7 +74,7 @@ test_that("ComputeRoleInference gates formal roles on fully_supported", {
     f$x, f$ct, f$lr_db, f$pt, f$lw, n_bins = 6L, min_pct = 0.0
   )
   scores <- res$scores
-  skip_if(nrow(scores) == 0L, "no scores in fixture")
+  expect_gt(nrow(scores), 0L)
 
   feats <- ComputeRoleFeatures(
     scores, f$lw, f$pt, f$ct, intermediate = res$intermediate
